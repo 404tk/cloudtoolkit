@@ -23,7 +23,7 @@ type Enumerator interface {
 // IAMManager powers the iam-user-check payload.
 type IAMManager interface {
 	Provider
-	UserManagement(action, username, password string) (IAMResult, error)
+	UserManagement(ctx context.Context, action, username, password string) (IAMResult, error)
 }
 
 type IAMResult struct {

@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,7 +32,7 @@ func TestDriverDelUserDeletesMatchedUser(t *testing.T) {
 	driver := newTestDriver(server.URL, "cn-north-4")
 	driver.Username = "ctk"
 	driver.DomainID = "d-1"
-	result, err := driver.DelUser()
+	result, err := driver.DelUser(context.Background())
 
 	if err != nil {
 		t.Fatalf("DelUser failed: %v", err)
@@ -66,7 +67,7 @@ func TestDriverDelUserLogsNotFound(t *testing.T) {
 
 	driver := newTestDriver(server.URL, "cn-north-4")
 	driver.Username = "ctk"
-	result, err := driver.DelUser()
+	result, err := driver.DelUser(context.Background())
 
 	if err == nil {
 		t.Fatalf("expected error for user not found")

@@ -9,8 +9,10 @@ import (
 	"github.com/404tk/cloudtoolkit/utils/logger"
 )
 
-func (d *Driver) AddRole() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) AddRole(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	client := d.newClient()
 	err := createRole(ctx, client, d.RoleName, d.Uin)
 	if err != nil {

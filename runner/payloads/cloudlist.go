@@ -47,7 +47,7 @@ func (p CloudList) Result(ctx context.Context, config map[string]string) (any, e
 }
 
 func (p CloudList) result(ctx context.Context, config map[string]string) (*CloudListResult, cloudListExecution, error) {
-	i, err := inventoryFromConfig(config)
+	i, err := inventoryFromConfig(ctx, config)
 	if err != nil {
 		return nil, cloudListExecution{}, err
 	}

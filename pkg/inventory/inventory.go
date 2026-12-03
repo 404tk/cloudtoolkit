@@ -1,6 +1,7 @@
 package inventory
 
 import (
+	"context"
 	"errors"
 	"reflect"
 
@@ -16,13 +17,21 @@ type Inventory struct {
 
 // New creates a new inventory of providers
 func New(options schema.Options) (*Inventory, error) {
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new inventory of providers with caller cancellation and deadline propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Inventory, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	inventory := &Inventory{}
 
 	value, ok := options.GetMetadata(utils.Provider)
 	if !ok {
 		return inventory, nil
 	}
-	provider, err := nameToProvider(value, options)
+	provider, err := nameToProvider(ctx, value, options)
 	if err != nil {
 		return inventory, err
 	} else if IsNil(provider) {
@@ -41,6 +50,6 @@ func IsNil(i schema.Provider) bool {
 }
 
 // nameToProvider returns the provider for a name
-func nameToProvider(name string, block schema.Options) (schema.Provider, error) {
-	return providers.New(name, block)
+func nameToProvider(ctx context.Context, name string, block schema.Options) (schema.Provider, error) {
+	return providers.NewContext(ctx, name, block)
 }

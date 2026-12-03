@@ -67,7 +67,7 @@ func TestProviderResourcesDatabaseUsesRDSDrivers(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := newProvider(testOptions(map[string]string{
+	provider, err := newProvider(context.Background(), testOptions(map[string]string{
 		utils.Provider: "volcengine",
 		utils.Region:   "all",
 	}), ClientConfig{
@@ -169,7 +169,7 @@ func TestProviderResourcesDomainUsesDNSDriver(t *testing.T) {
 	}))
 	defer server.Close()
 
-	provider, err := newProvider(testOptions(map[string]string{
+	provider, err := newProvider(context.Background(), testOptions(map[string]string{
 		utils.Provider: "volcengine",
 		utils.Region:   "cn-guangzhou",
 	}), ClientConfig{

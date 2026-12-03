@@ -100,17 +100,27 @@ func (d *Driver) ListUsers(ctx context.Context) ([]schema.User, error) {
 }
 
 func (d *Driver) Validator() (string, bool) {
+	return d.ValidatorContext(context.Background())
+}
+
+func (d *Driver) ValidatorContext(ctx context.Context) (string, bool) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if d.Client == nil {
 		return "", false
 	}
 
-	pin, err := describeUserPin(context.Background(), d.Client, d.AccessKey)
+	pin, err := describeUserPin(ctx, d.Client, d.AccessKey)
 	if err == nil {
 		return pin, true
 	}
 
 	var apiErr *api.APIError
 	if errors.As(err, &apiErr) && apiErr.IsAuthFailure() {
+		return "", false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return "", false
 	}
 	logger.Warning("JDCloud IAM probe inconclusive:", err.Error())

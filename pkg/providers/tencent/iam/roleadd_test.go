@@ -2,6 +2,7 @@ package iam
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -59,7 +60,7 @@ func TestAddRoleCreatesRoleAttachesPolicyAndLogsSwitchURL(t *testing.T) {
 	driver := newTestDriver(server.URL)
 	driver.RoleName = "shadow-admin"
 	driver.Uin = "1234567890"
-	result, err := driver.AddRole()
+	result, err := driver.AddRole(context.Background())
 
 	if err != nil {
 		t.Fatalf("AddRole failed: %v", err)

@@ -35,7 +35,7 @@ func (p InstanceCmdCheck) Result(ctx context.Context, config map[string]string) 
 		return nil, err
 	}
 
-	i, err := inventoryFromConfig(config)
+	i, err := inventoryFromConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}

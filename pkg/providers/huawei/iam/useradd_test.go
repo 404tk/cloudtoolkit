@@ -43,7 +43,7 @@ func TestDriverAddUserPrintsLoginURL(t *testing.T) {
 	driver.Username = "ctk"
 	driver.Password = "P@ss"
 	driver.DomainID = "d-1"
-	result, err := driver.AddUser()
+	result, err := driver.AddUser(context.Background())
 
 	if err != nil {
 		t.Fatalf("AddUser failed: %v", err)
@@ -94,7 +94,7 @@ func TestDriverAddUserFallsBackToAllGroups(t *testing.T) {
 	driver.Username = "ctk"
 	driver.Password = "P@ss"
 	driver.DomainID = "d-1"
-	_, err := driver.AddUser()
+	_, err := driver.AddUser(context.Background())
 
 	if err != nil {
 		t.Fatalf("AddUser failed: %v", err)

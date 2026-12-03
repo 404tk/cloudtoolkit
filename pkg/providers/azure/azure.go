@@ -50,13 +50,27 @@ type ClientConfig struct {
 
 // New creates a new provider client for Azure API.
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for Azure API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 // NewWithConfig creates a new provider client for Azure API with an injected
 // HTTP transport. Real callers use New; replay/test callers feed in a mock
 // HTTP client through cfg.HTTPClient.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a new provider client for Azure API with an
+// injected HTTP transport and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	cred, err := azauth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -93,7 +107,7 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 			Query:      url.Values{"api-version": {azapi.SubscriptionsAPIVersion}},
 			Idempotent: true,
 		})
-		allSubscriptions, err := pager.All(context.Background())
+		allSubscriptions, err := pager.All(ctx)
 		if err != nil {
 			return nil, err
 		}
@@ -209,9 +223,11 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 // UserManagement implements schema.IAMManager for Azure via Microsoft Graph
 // `users` POST/DELETE. Action `add` provisions an Azure AD user with the
 // supplied initial password; `del` revokes it.
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	graphClient := graph.NewClient(p.graphTokenSource, p.graphHTTPClient, p.cred.Cloud.MicrosoftGraphEndpoint())
-	ctx := context.Background()
 	upn := strings.TrimSpace(username)
 	if !strings.Contains(upn, "@") {
 		return schema.IAMResult{}, fmt.Errorf("azure: username must be a full userPrincipalName (for example user@example.com)")

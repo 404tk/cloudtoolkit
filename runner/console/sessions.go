@@ -1,11 +1,14 @@
 package console
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/404tk/cloudtoolkit/pkg/providers"
+	"github.com/404tk/cloudtoolkit/pkg/runtime/env"
 	"github.com/404tk/cloudtoolkit/utils"
 	"github.com/404tk/cloudtoolkit/utils/cache"
 	"github.com/404tk/cloudtoolkit/utils/logger"
@@ -132,7 +135,13 @@ func checkCred(uuid string) {
 				continue
 			}
 			m[utils.Payload] = "cloudlist"
-			_, err := providers.New(value, m)
+			timeout := env.Active().RunTimeout
+			if timeout <= 0 {
+				timeout = 30 * time.Second
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), timeout)
+			_, err := providers.NewContext(ctx, value, m)
+			cancel()
 			if err != nil {
 				logger.Error(fmt.Sprintf("%s(%s) check failed.", cred.User, cred.AccessKey))
 			}

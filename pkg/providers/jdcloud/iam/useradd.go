@@ -24,8 +24,10 @@ const (
 	jdcloudConsoleURL = "https://login.jdcloud.com/subAccount/login/%s"
 )
 
-func (d *Driver) AddUser() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) AddUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if d.Client == nil {
 		return schema.IAMResult{}, fmt.Errorf("jdcloud iam: nil api client")
 	}

@@ -2,6 +2,7 @@ package iam
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -37,7 +38,7 @@ func TestDelRoleDetachesPolicyThenDeletesRole(t *testing.T) {
 
 	driver := newTestDriver(server.URL)
 	driver.RoleName = "shadow-admin"
-	result, err := driver.DelRole()
+	result, err := driver.DelRole(context.Background())
 
 	if err != nil {
 		t.Fatalf("DelRole failed: %v", err)

@@ -55,13 +55,27 @@ type ClientConfig struct {
 
 // New creates a new provider client for huawei API
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for huawei API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 // NewWithConfig creates a new provider client for huawei API with injected
 // transport options. Real callers use New; replay/test callers feed in a
 // mock HTTP client through cfg.APIOptions / cfg.OBSOptions.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a new provider client for huawei API with
+// injected transport options and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	cred, err := huaweiauth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -81,7 +95,7 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 	payload, _ := options.GetMetadata(utils.Payload)
 	if payload == "cloudlist" {
 		probe := &_iam.Driver{Cred: controlPlaneCred, Client: provider.newAPIClient(controlPlaneCred)}
-		if err := credverify.ForCloudlist(options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
+		if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
 			userName, err := probe.GetUserName(ctx)
 			if err != nil {
 				return credverify.Result{}, err
@@ -100,7 +114,7 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 	if cred.Region == "all" && payload == "cloudlist" {
 		client := provider.newAPIClient(controlPlaneCred)
 		var resp api.ListRegionsResponse
-		err := client.DoJSON(context.Background(), api.Request{
+		err := client.DoJSON(ctx, api.Request{
 			Service:    "iam",
 			Region:     defaultRegion,
 			Intl:       cred.Intl,
@@ -203,15 +217,15 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 	return collector.Collect(ctx, env.From(ctx).Cloudlist)
 }
 
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
 	cred := p.iamCredential()
 	r := &_iam.Driver{
 		Cred: cred, Username: username, Password: password, DomainID: p.domainID, Client: p.newAPIClient(cred)}
 	switch action {
 	case "add":
-		return r.AddUser()
+		return r.AddUser(ctx)
 	case "del":
-		return r.DelUser()
+		return r.DelUser(ctx)
 	default:
 		return schema.IAMResult{}, fmt.Errorf("invalid action: %s (expected: add, del)", action)
 	}
@@ -282,7 +296,7 @@ func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([
 
 	infos := make(map[string]string)
 	if bucketName == "all" {
-		buckets, err := obsprovider.GetBuckets(context.Background())
+		buckets, err := obsprovider.GetBuckets(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("list buckets: %w", err)
 		}
@@ -291,7 +305,7 @@ func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([
 		}
 	} else {
 		// For a specific bucket, we need to find its region first
-		buckets, err := obsprovider.GetBuckets(context.Background())
+		buckets, err := obsprovider.GetBuckets(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("list buckets: %w", err)
 		}

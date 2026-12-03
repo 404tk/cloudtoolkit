@@ -41,13 +41,27 @@ type ClientConfig struct {
 
 // New creates a new provider client for UCloud APIs.
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for UCloud APIs with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 // NewWithConfig creates a new provider client for UCloud APIs with injected
 // transport options. Real callers use New; replay/test callers feed in a
 // mock HTTP client through cfg.APIOptions.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a new provider client for UCloud APIs with
+// injected transport options and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	credential, err := ucloudauth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -58,12 +72,12 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 
 	apiOptions := append([]api.Option(nil), cfg.APIOptions...)
 	accountClient := api.NewClient(credential, apiOptions...)
-	user, err := currentUser(accountClient)
+	user, err := currentUser(ctx, accountClient)
 	if err != nil {
 		return nil, err
 	}
 
-	projects, err := projectList(accountClient)
+	projects, err := projectList(ctx, accountClient)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +89,7 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 	}
 
 	region := normalizeRegion(options[utils.Region])
-	regions, err := resolveRegions(accountClient, region)
+	regions, err := resolveRegions(ctx, accountClient, region)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +197,7 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 	return collector.Collect(ctx, env.From(ctx).Cloudlist)
 }
 
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
 	driver := &_iam.Driver{
 		Credential: p.credential,
 		Client:     p.newClient(),
@@ -194,9 +208,9 @@ func (p *Provider) UserManagement(action, username, password string) (schema.IAM
 
 	switch action {
 	case "add":
-		return driver.AddUser()
+		return driver.AddUser(ctx)
 	case "del":
-		return driver.DelUser()
+		return driver.DelUser(ctx)
 	default:
 		return schema.IAMResult{}, fmt.Errorf("invalid action: %s (expected: add, del)", action)
 	}
@@ -441,9 +455,9 @@ func normalizeRegion(region string) string {
 	return region
 }
 
-func currentUser(client *api.Client) (api.UserInfo, error) {
+func currentUser(ctx context.Context, client *api.Client) (api.UserInfo, error) {
 	var resp api.GetUserInfoResponse
-	err := client.Do(context.Background(), api.Request{Action: "GetUserInfo"}, &resp)
+	err := client.Do(ctx, api.Request{Action: "GetUserInfo"}, &resp)
 	if err != nil {
 		return api.UserInfo{}, err
 	}
@@ -453,9 +467,9 @@ func currentUser(client *api.Client) (api.UserInfo, error) {
 	return resp.DataSet[0], nil
 }
 
-func projectList(client *api.Client) ([]api.ProjectListInfo, error) {
+func projectList(ctx context.Context, client *api.Client) ([]api.ProjectListInfo, error) {
 	var resp api.GetProjectListResponse
-	err := client.Do(context.Background(), api.Request{Action: "GetProjectList"}, &resp)
+	err := client.Do(ctx, api.Request{Action: "GetProjectList"}, &resp)
 	if err != nil {
 		return nil, err
 	}
@@ -492,14 +506,14 @@ func resolveProject(projects []api.ProjectListInfo, configured string) (string, 
 	}
 }
 
-func resolveRegions(client *api.Client, requested string) ([]string, error) {
+func resolveRegions(ctx context.Context, client *api.Client, requested string) ([]string, error) {
 	requested = strings.TrimSpace(requested)
 	if !strings.EqualFold(requested, "all") {
 		return []string{requested}, nil
 	}
 
 	var resp api.GetRegionResponse
-	err := client.Do(context.Background(), api.Request{Action: "GetRegion"}, &resp)
+	err := client.Do(ctx, api.Request{Action: "GetRegion"}, &resp)
 	if err != nil {
 		return nil, err
 	}

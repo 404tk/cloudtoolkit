@@ -2,6 +2,7 @@ package iam
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -42,7 +43,7 @@ func TestDelUserDetachesPolicyThenDeletesUser(t *testing.T) {
 
 	driver := newTestDriver(server.URL)
 	driver.UserName = "alice"
-	result, err := driver.DelUser()
+	result, err := driver.DelUser(context.Background())
 
 	if err != nil {
 		t.Fatalf("DelUser failed: %v", err)

@@ -203,6 +203,36 @@ var commonHeadlessFlagSpecs = []headlessFlagSpec{
 		},
 	},
 	{
+		long:      "config",
+		kind:      flagValue,
+		valueName: "file",
+		help:      "read runtime config YAML file",
+		section:   helpCommon,
+		bind: func(fs *flag.FlagSet, cfg *commandFlags) {
+			fs.StringVar(&cfg.ConfigPath, "config", cfg.ConfigPath, "runtime config YAML file")
+		},
+	},
+	{
+		long:      "timeout",
+		kind:      flagValue,
+		valueName: "duration",
+		help:      "override execution timeout (e.g. 5m, 30s)",
+		section:   helpCommon,
+		bind: func(fs *flag.FlagSet, cfg *commandFlags) {
+			fs.StringVar(&cfg.Timeout, "timeout", cfg.Timeout, "execution timeout duration")
+		},
+	},
+	{
+		long:      "log-format",
+		kind:      flagValue,
+		valueName: "format",
+		help:      "set log output format (text|json)",
+		section:   helpCommon,
+		bind: func(fs *flag.FlagSet, cfg *commandFlags) {
+			fs.StringVar(&cfg.LogFormat, "log-format", cfg.LogFormat, "log output format")
+		},
+	},
+	{
 		long:      "metadata",
 		kind:      flagValue,
 		valueName: "value",

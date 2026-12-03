@@ -116,7 +116,10 @@ func executeRun(parent context.Context, providerName, payloadName, metadataOverr
 		return fail(flags.JSON, exitApprovalRequired, err)
 	}
 
-	baseEnv := runner.DefaultEnv()
+	baseEnv, logFormat, err := resolveRunEnv(flags)
+	if err != nil {
+		return fail(flags.JSON, exitConfigError, err)
+	}
 	if payloadName == "cloudlist" {
 		items, err := resolveCloudlistSelection(baseEnv.Cloudlist, metadataOverride)
 		if err != nil {
@@ -124,9 +127,9 @@ func executeRun(parent context.Context, providerName, payloadName, metadataOverr
 		}
 		baseEnv.Cloudlist = items
 	}
-	prev := env.Active().Clone()
-	env.SetActive(baseEnv)
-	defer env.SetActive(prev)
+	prevFormat := logger.CurrentFormat()
+	logger.SetFormat(logFormat)
+	defer logger.SetFormat(prevFormat)
 
 	runCtx, cancel := withRunTimeout(parent, baseEnv.RunTimeout)
 	defer cancel()
@@ -161,6 +164,31 @@ func executeRun(parent context.Context, providerName, payloadName, metadataOverr
 		logger.Info("Done.")
 	}
 	return exitCode
+}
+
+func resolveRunEnv(flags commandFlags) (*env.Env, logger.Format, error) {
+	baseEnv, logFormat, err := runner.LoadEnv(flags.ConfigPath)
+	if err != nil {
+		return nil, "", err
+	}
+	if rawTimeout := strings.TrimSpace(flags.Timeout); rawTimeout != "" {
+		duration, err := time.ParseDuration(rawTimeout)
+		if err != nil {
+			return nil, "", fmt.Errorf("invalid --timeout %q: %w", rawTimeout, err)
+		}
+		if duration <= 0 {
+			return nil, "", fmt.Errorf("invalid --timeout %q: must be positive", rawTimeout)
+		}
+		baseEnv.RunTimeout = duration
+	}
+	if rawFormat := strings.TrimSpace(flags.LogFormat); rawFormat != "" {
+		parsed, err := runner.ParseLogFormat(rawFormat)
+		if err != nil {
+			return nil, "", fmt.Errorf("invalid --log-format: %w", err)
+		}
+		logFormat = parsed
+	}
+	return baseEnv, logFormat, nil
 }
 
 func withRunTimeout(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {

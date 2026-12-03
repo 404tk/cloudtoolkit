@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -73,7 +74,7 @@ func TestDriverAddUserCreatesSubUserAndAttachesAdminPolicy(t *testing.T) {
 		UserName:  "demo-user",
 		Password:  "TempPassw0rd!",
 	}
-	result, err := driver.AddUser()
+	result, err := driver.AddUser(context.Background())
 
 	if err != nil {
 		t.Fatalf("AddUser failed: %v", err)
@@ -121,7 +122,7 @@ func TestDriverAddUserIgnoresPinLookupFailure(t *testing.T) {
 		UserName:  "demo-user",
 		Password:  "TempPassw0rd!",
 	}
-	result, err := driver.AddUser()
+	result, err := driver.AddUser(context.Background())
 
 	if err != nil {
 		t.Fatalf("AddUser failed: %v", err)
@@ -152,7 +153,7 @@ func TestDriverAddUserSkipsAttachOnCreateFailure(t *testing.T) {
 		UserName:  "demo-user",
 		Password:  "weak",
 	}
-	_, err := driver.AddUser()
+	_, err := driver.AddUser(context.Background())
 
 	if err == nil {
 		t.Fatalf("expected error for create failure")
@@ -184,7 +185,7 @@ func TestDriverAddUserRejectsEmptyInputs(t *testing.T) {
 				UserName:  tc.user,
 				Password:  tc.pwd,
 			}
-			_, err := driver.AddUser()
+			_, err := driver.AddUser(context.Background())
 			if err == nil {
 				t.Fatalf("expected error for empty input")
 			}

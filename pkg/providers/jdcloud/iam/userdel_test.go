@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -33,7 +34,7 @@ func TestDriverDelUserDetachThenDelete(t *testing.T) {
 		Client:   newTestClient(server.URL),
 		UserName: "demo-user",
 	}
-	result, err := driver.DelUser()
+	result, err := driver.DelUser(context.Background())
 
 	if err != nil {
 		t.Fatalf("DelUser failed: %v", err)
@@ -92,7 +93,7 @@ func TestDriverDelUserIgnoresMissingAttachment(t *testing.T) {
 				Client:   newTestClient(server.URL),
 				UserName: "demo-user",
 			}
-			driver.DelUser()
+			driver.DelUser(context.Background())
 
 			if got := strings.Join(actions, ","); got != "DetachSubUserPolicy,DeleteSubUser" {
 				t.Fatalf("unexpected actions: %s", got)
@@ -117,7 +118,7 @@ func TestDriverDelUserStopsOnHardDetachFailure(t *testing.T) {
 		Client:   newTestClient(server.URL),
 		UserName: "demo-user",
 	}
-	driver.DelUser()
+	driver.DelUser(context.Background())
 
 	if got := strings.Join(actions, ","); got != "DetachSubUserPolicy" {
 		t.Fatalf("unexpected actions: %s", got)

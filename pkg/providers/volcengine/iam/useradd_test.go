@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -68,7 +69,7 @@ func TestDriverAddUserCreatesLoginProfileAndAttachesAdminPolicy(t *testing.T) {
 		UserName: "demo-user",
 		Password: "TempPassw0rd!",
 	}
-	driver.AddUser()
+	driver.AddUser(context.Background())
 
 	got := strings.Join(actions, ",")
 	if got != "CreateUser,CreateLoginProfile,AttachUserPolicy,ListProjects" {
@@ -119,7 +120,7 @@ func TestDriverDelUserIgnoresMissingAttachmentAndLoginProfile(t *testing.T) {
 		Region:   "",
 		UserName: "demo-user",
 	}
-	driver.DelUser()
+	driver.DelUser(context.Background())
 
 	got := strings.Join(actions, ",")
 	if got != "DetachUserPolicy,DeleteLoginProfile,DeleteUser" {

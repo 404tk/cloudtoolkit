@@ -37,7 +37,12 @@ type Provider struct {
 
 // New creates a new provider client for tencent API
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for tencent API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 // ClientConfig injects transport options while preserving provider behavior.
@@ -49,14 +54,23 @@ type ClientConfig struct {
 
 // NewWithConfig creates a provider with injected client configuration.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
-	return newProviderWithConfig(options, cfg)
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a provider with injected client configuration
+// and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return newProviderWithConfig(ctx, options, cfg)
 }
 
 func newProvider(options schema.Options, clientOptions ...api.Option) (*Provider, error) {
-	return newProviderWithConfig(options, ClientConfig{APIOptions: clientOptions})
+	return newProviderWithConfig(context.Background(), options, ClientConfig{APIOptions: clientOptions})
 }
 
-func newProviderWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+func newProviderWithConfig(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	credential, err := auth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -76,7 +90,7 @@ func newProviderWithConfig(options schema.Options, cfg ClientConfig) (*Provider,
 		region:        region,
 	}
 
-	if err := credverify.ForCloudlist(options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
+	if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
 		var response api.GetCallerIdentityResponse
 		err := apiClient.DoJSON(
 			ctx,
@@ -190,24 +204,24 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 	return collector.Collect(ctx, env.From(ctx).Cloudlist)
 }
 
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
 	c := &iam.Driver{Credential: p.apiCredential}
 	c.SetClientOptions(p.clientOptions...)
 	switch action {
 	case "add":
 		c.UserName = username
 		c.Password = password
-		return c.AddUser()
+		return c.AddUser(ctx)
 	case "del":
 		c.UserName = username
-		return c.DelUser()
+		return c.DelUser(ctx)
 	case "shadow":
 		c.RoleName = username
 		c.Uin = password
-		return c.AddRole()
+		return c.AddRole(ctx)
 	case "delrole":
 		c.RoleName = username
-		return c.DelRole()
+		return c.DelRole(ctx)
 	default:
 		return schema.IAMResult{}, fmt.Errorf("invalid action: %s (expected: add, del, shadow, delrole)", action)
 	}
@@ -261,13 +275,13 @@ func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([
 	cosprovider := p.newCOSDriver()
 	switch action {
 	case "list":
-		infos, err := p.bucketInfos(context.Background(), cosprovider, bucketName)
+		infos, err := p.bucketInfos(ctx, cosprovider, bucketName)
 		if err != nil {
 			return nil, fmt.Errorf("list buckets: %w", err)
 		}
 		return cosprovider.ListObjects(ctx, infos)
 	case "total":
-		infos, err := p.bucketInfos(context.Background(), cosprovider, bucketName)
+		infos, err := p.bucketInfos(ctx, cosprovider, bucketName)
 		if err != nil {
 			return nil, fmt.Errorf("list buckets: %w", err)
 		}

@@ -15,12 +15,15 @@ type Result struct {
 	SessionUser string
 }
 
-func ForCloudlist(options schema.Options, provider any, skipCredentialCache bool, probe func(context.Context) (Result, error)) error {
+func ForCloudlist(ctx context.Context, options schema.Options, provider any, skipCredentialCache bool, probe func(context.Context) (Result, error)) error {
 	if strings.TrimSpace(options[utils.Payload]) != "cloudlist" {
 		return nil
 	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
 
-	result, err := probe(context.Background())
+	result, err := probe(ctx)
 	if err != nil {
 		return err
 	}

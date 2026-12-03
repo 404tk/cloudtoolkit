@@ -9,10 +9,9 @@
 //     `ctk run --timeout 5m` does not pollute REPL state or other concurrent
 //     runs.
 //
-//  2. Process-active singleton (fallback) — capability methods that lack
-//     ctx (EventDump, parseRDSAccount) read env.Active(). Replaced atomically
-//     so concurrent reads see a consistent snapshot, unlike the previous
-//     unsynchronised globals.
+//  2. Process-active singleton (fallback) — REPL startup and helpers without a
+//     run context read env.Active(). Replaced atomically so concurrent reads
+//     see a consistent snapshot, unlike the previous unsynchronised globals.
 //
 //  3. Tests — env.SetActiveForTest pins a value and registers a cleanup that
 //     restores the previous active env, so 94 unit tests can keep using

@@ -39,7 +39,7 @@ func (p IAMUserCheck) Result(ctx context.Context, config map[string]string) (any
 		return nil, err
 	}
 
-	i, err := inventoryFromConfig(config)
+	i, err := inventoryFromConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func (p IAMUserCheck) Result(ctx context.Context, config map[string]string) (any
 		return nil, NewResultError(nil, CodeUnsupported, err)
 	}
 
-	iamResult, err := mgr.UserManagement(parsed.Action, parsed.Username, parsed.Password)
+	iamResult, err := mgr.UserManagement(ctx, parsed.Action, parsed.Username, parsed.Password)
 
 	result := IAMUserCheckResult{
 		Provider: i.Providers.Name(),

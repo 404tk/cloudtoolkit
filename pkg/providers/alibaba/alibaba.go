@@ -37,7 +37,12 @@ type Provider struct {
 
 // New creates a new provider client for alibaba API
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for alibaba API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 type ClientConfig struct {
@@ -51,6 +56,15 @@ type ClientConfig struct {
 // transport options. This keeps payload behavior intact while allowing
 // replay/test clients to flow through the real provider and driver stack.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a new provider client for alibaba API with
+// injected transport options and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	apiCred, err := _auth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -68,7 +82,7 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 		slsHTTPClient:    cfg.SLSHTTPClient,
 	}
 
-	if err := credverify.ForCloudlist(options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
+	if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
 		response, err := _api.NewClient(apiCred, cfg.APIOptions...).GetCallerIdentity(ctx, region)
 		if err != nil {
 			return credverify.Result{}, err
@@ -151,23 +165,23 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 	return collector.Collect(ctx, env.From(ctx).Cloudlist)
 }
 
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
 	r := p.newIAMDriver(p.region)
 	switch action {
 	case "add":
 		r.UserName = username
 		r.Password = password
-		return r.AddUser()
+		return r.AddUser(ctx)
 	case "del":
 		r.UserName = username
-		return r.DelUser()
+		return r.DelUser(ctx)
 	case "shadow":
 		r.RoleName = username
 		r.AccountId = password
-		return r.AddRole()
+		return r.AddRole(ctx)
 	case "delrole":
 		r.RoleName = username
-		return r.DelRole()
+		return r.DelRole(ctx)
 	default:
 		return schema.IAMResult{}, fmt.Errorf("invalid action: %s (expected: add, del, shadow, delrole)", action)
 	}
@@ -217,13 +231,13 @@ func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([
 	ossdrvier := p.newOSSDriver(p.region)
 	switch action {
 	case "list":
-		infos, err := p.bucketInfos(context.Background(), ossdrvier, bucketName)
+		infos, err := p.bucketInfos(ctx, ossdrvier, bucketName)
 		if err != nil {
 			return nil, fmt.Errorf("list buckets: %w", err)
 		}
 		return ossdrvier.ListObjects(ctx, infos)
 	case "total":
-		infos, err := p.bucketInfos(context.Background(), ossdrvier, bucketName)
+		infos, err := p.bucketInfos(ctx, ossdrvier, bucketName)
 		if err != nil {
 			return nil, fmt.Errorf("list buckets: %w", err)
 		}
@@ -362,7 +376,7 @@ func (p *Provider) DBManagement(ctx context.Context, action, instanceID string) 
 	r := p.newRDSDriver(p.region)
 	switch action {
 	case "useradd":
-		db, ok := p.lookupDatabase(instanceID)
+		db, ok := p.lookupDatabase(ctx, instanceID)
 		if !ok {
 			return schema.DatabaseActionResult{}, fmt.Errorf("unable to resolve database metadata, retry: shell <instance-id>")
 		}
@@ -384,7 +398,7 @@ func (p *Provider) lookupHost(instanceID string) (schema.Host, bool) {
 	return schema.Host{}, false
 }
 
-func (p *Provider) lookupDatabase(instanceID string) (schema.Database, bool) {
+func (p *Provider) lookupDatabase(ctx context.Context, instanceID string) (schema.Database, bool) {
 	for _, db := range _rds.GetCacheDBList() {
 		if db.InstanceId == instanceID {
 			return db, true
@@ -392,7 +406,7 @@ func (p *Provider) lookupDatabase(instanceID string) (schema.Database, bool) {
 	}
 	logger.Info("Database metadata cache miss, refreshing instances ...")
 	driver := p.newRDSDriver(p.region)
-	databases, err := driver.GetDatabases(context.Background())
+	databases, err := driver.GetDatabases(ctx)
 	if err != nil {
 		logger.Error(err)
 		return schema.Database{}, false

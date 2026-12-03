@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -33,89 +34,89 @@ type Info struct {
 
 type entry struct {
 	info Info
-	new  func(schema.Options) (schema.Provider, error)
+	new  func(context.Context, schema.Options) (schema.Provider, error)
 }
 
 var catalog = []entry{
 	{
 		info: Info{Name: "alibaba", Desc: "Alibaba Cloud"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("alibaba") {
-				return alibaba.NewWithConfig(block, alireplay.ClientConfig())
+				return alibaba.NewWithConfigContext(ctx, block, alireplay.ClientConfig())
 			}
-			return alibaba.New(block)
+			return alibaba.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "aws", Desc: "Amazon Web Service"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("aws") {
-				return aws.NewWithConfig(block, awsreplay.ClientConfig())
+				return aws.NewWithConfigContext(ctx, block, awsreplay.ClientConfig())
 			}
-			return aws.New(block)
+			return aws.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "tencent", Desc: "Tencent Cloud"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("tencent") {
-				return tencent.NewWithConfig(block, txreplay.ClientConfig())
+				return tencent.NewWithConfigContext(ctx, block, txreplay.ClientConfig())
 			}
-			return tencent.New(block)
+			return tencent.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "huawei", Desc: "Huawei Cloud"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("huawei") {
-				return huawei.NewWithConfig(block, hwreplay.ClientConfig())
+				return huawei.NewWithConfigContext(ctx, block, hwreplay.ClientConfig())
 			}
-			return huawei.New(block)
+			return huawei.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "azure", Desc: "Microsoft Azure"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("azure") {
-				return azure.NewWithConfig(block, azreplay.ClientConfig())
+				return azure.NewWithConfigContext(ctx, block, azreplay.ClientConfig())
 			}
-			return azure.New(block)
+			return azure.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "volcengine", Desc: "Volcengine"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("volcengine") {
-				return volcengine.NewWithConfig(block, volcreplay.ClientConfig())
+				return volcengine.NewWithConfigContext(ctx, block, volcreplay.ClientConfig())
 			}
-			return volcengine.New(block)
+			return volcengine.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "jdcloud", Desc: "JDCloud"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("jdcloud") {
-				return jdcloud.NewWithConfig(block, jdreplay.ClientConfig())
+				return jdcloud.NewWithConfigContext(ctx, block, jdreplay.ClientConfig())
 			}
-			return jdcloud.New(block)
+			return jdcloud.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "gcp", Desc: "Google Cloud Platform"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("gcp") {
-				return gcp.NewWithConfig(block, gcpreplay.ClientConfig())
+				return gcp.NewWithConfigContext(ctx, block, gcpreplay.ClientConfig())
 			}
-			return gcp.New(block)
+			return gcp.NewContext(ctx, block)
 		},
 	},
 	{
 		info: Info{Name: "ucloud", Desc: "UCloud"},
-		new: func(block schema.Options) (schema.Provider, error) {
+		new: func(ctx context.Context, block schema.Options) (schema.Provider, error) {
 			if replay.IsActiveForProvider("ucloud") {
-				return ucloud.NewWithConfig(block, ucreplay.ClientConfig())
+				return ucloud.NewWithConfigContext(ctx, block, ucreplay.ClientConfig())
 			}
-			return ucloud.New(block)
+			return ucloud.NewContext(ctx, block)
 		},
 	},
 }
@@ -143,10 +144,17 @@ func Supports(name string) bool {
 }
 
 func New(name string, block schema.Options) (schema.Provider, error) {
+	return NewContext(context.Background(), name, block)
+}
+
+func NewContext(ctx context.Context, name string, block schema.Options) (schema.Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	name = strings.TrimSpace(name)
 	item, ok := catalogByName[name]
 	if !ok {
 		return nil, fmt.Errorf("invalid provider name found: %s", name)
 	}
-	return item.new(block)
+	return item.new(ctx, block)
 }

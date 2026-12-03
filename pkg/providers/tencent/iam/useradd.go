@@ -9,8 +9,10 @@ import (
 	"github.com/404tk/cloudtoolkit/utils/logger"
 )
 
-func (d *Driver) AddUser() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) AddUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	client := d.newClient()
 	err := createUser(ctx, client, d.UserName, d.Password)
 	if err != nil {

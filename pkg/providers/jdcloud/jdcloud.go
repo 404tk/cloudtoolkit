@@ -45,13 +45,27 @@ type ClientConfig struct {
 
 // New creates a new provider client for JDCloud API.
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for JDCloud API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 // NewWithConfig creates a new provider client for JDCloud API with injected
 // transport options. Real callers use New; replay/test callers feed in a
 // mock HTTP client through cfg.APIOptions.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a new provider client for JDCloud API with
+// injected transport options and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	credential, err := _auth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -70,10 +84,13 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 		apiOptions:       append([]_api.Option(nil), cfg.APIOptions...),
 		objectAPIOptions: append([]awsapi.Option(nil), cfg.ObjectAPIOptions...),
 	}
-	if err := credverify.ForCloudlist(options, provider, cfg.SkipCredentialCache, func(context.Context) (credverify.Result, error) {
+	if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
 		d := &iam.Driver{Client: apiClient, AccessKey: credential.AccessKey}
-		pin, ok := d.Validator()
+		pin, ok := d.ValidatorContext(ctx)
 		if !ok {
+			if err := ctx.Err(); err != nil {
+				return credverify.Result{}, err
+			}
 			return credverify.Result{}, fmt.Errorf("invalid accesskey")
 		}
 		sessionUser := pin
@@ -160,7 +177,7 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 // UserManagement powers the iam-user-check payload. JDCloud's CreateSubUser is
 // atomic (name + password + consoleLogin in one call), so we only need an
 // AttachSubUserPolicy follow-up to grant administrator privilege.
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
 	driver := &iam.Driver{
 		Client:    p.apiClient,
 		AccessKey: p.accessKey,
@@ -169,9 +186,9 @@ func (p *Provider) UserManagement(action, username, password string) (schema.IAM
 	}
 	switch action {
 	case "add":
-		return driver.AddUser()
+		return driver.AddUser(ctx)
 	case "del":
-		return driver.DelUser()
+		return driver.DelUser(ctx)
 	default:
 		return schema.IAMResult{}, fmt.Errorf("invalid action: %s (expected: add, del)", action)
 	}
@@ -215,7 +232,7 @@ func (p *Provider) RoleBinding(ctx context.Context, action, principal, role, sco
 
 func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([]schema.BucketResult, error) {
 	driver := p.newOSSDriver(p.region)
-	infos, err := p.bucketInfos(context.Background(), driver, bucketName)
+	infos, err := p.bucketInfos(ctx, driver, bucketName)
 	if err != nil {
 		return nil, fmt.Errorf("list buckets: %w", err)
 	}

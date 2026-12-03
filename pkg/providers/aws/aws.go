@@ -33,7 +33,12 @@ type Provider struct {
 
 // New creates a new provider client for aws API
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for aws API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 // ClientConfig allows callers (e.g. demo replay) to inject custom api.Option
@@ -47,6 +52,15 @@ type ClientConfig struct {
 // transport options. Real callers use New; replay/test callers feed in a
 // mock HTTP client through cfg.APIOptions.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a new provider client for aws API with injected
+// transport options and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	credential, err := _auth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -64,7 +78,7 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 		apiClient:     apiClient,
 	}
 
-	if err := credverify.ForCloudlist(options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
+	if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
 		resp, err := apiClient.GetCallerIdentity(ctx, defaultRegion)
 		if err != nil {
 			return credverify.Result{}, err
@@ -152,7 +166,7 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 	return collector.Collect(ctx, env.From(ctx).Cloudlist)
 }
 
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
 	ramprovider := &_iam.Driver{
 		Client:        p.apiClient,
 		Region:        p.region,
@@ -162,9 +176,9 @@ func (p *Provider) UserManagement(action, username, password string) (schema.IAM
 	}
 	switch action {
 	case "add":
-		return ramprovider.AddUser()
+		return ramprovider.AddUser(ctx)
 	case "del":
-		return ramprovider.DelUser()
+		return ramprovider.DelUser(ctx)
 	default:
 		return schema.IAMResult{}, fmt.Errorf("invalid action: %s (expected: add, del)", action)
 	}
@@ -220,7 +234,7 @@ func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([
 	case "list":
 		var infos = make(map[string]string)
 		if bucketName == "all" {
-			buckets, err := s3provider.GetBuckets(context.Background())
+			buckets, err := s3provider.GetBuckets(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("list buckets: %w", err)
 			}
@@ -234,7 +248,7 @@ func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([
 	case "total":
 		var infos = make(map[string]string)
 		if bucketName == "all" {
-			buckets, err := s3provider.GetBuckets(context.Background())
+			buckets, err := s3provider.GetBuckets(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("list buckets: %w", err)
 			}

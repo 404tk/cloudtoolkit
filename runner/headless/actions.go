@@ -189,6 +189,26 @@ var actionSpecs = map[string]actionSpec{
 			return "delete " + args[0] + " " + args[1]
 		},
 	},
+	"dbadd": {
+		payload: "rds-account-check",
+		minArgs: 1,
+		maxArgs: 1,
+		usage:   "dbadd <instance-id>",
+		summary: "provision a validation database account",
+		build: func(args []string) string {
+			return "useradd " + args[0]
+		},
+	},
+	"dbdel": {
+		payload: "rds-account-check",
+		minArgs: 1,
+		maxArgs: 1,
+		usage:   "dbdel <instance-id>",
+		summary: "remove a validation database account",
+		build: func(args []string) string {
+			return "userdel " + args[0]
+		},
+	},
 }
 
 func resolveRunRequest(command string, args []string, flags commandFlags) (string, string, error) {

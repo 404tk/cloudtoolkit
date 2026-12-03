@@ -10,8 +10,10 @@ import (
 
 const ucloudConsoleURL = "https://passport.ucloud.cn/login/subAccount/%d"
 
-func (d *Driver) AddUser() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) AddUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 
 	client := d.client()
 	var resp api.IAMCreateUserResponse

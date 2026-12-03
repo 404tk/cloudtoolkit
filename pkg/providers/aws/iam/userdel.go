@@ -8,8 +8,10 @@ import (
 	"github.com/404tk/cloudtoolkit/pkg/schema"
 )
 
-func (d *Driver) DelUser() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) DelUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	client, err := d.requireClient()
 	if err != nil {
 		return schema.IAMResult{}, err

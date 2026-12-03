@@ -9,14 +9,17 @@ import (
 	"github.com/404tk/cloudtoolkit/pkg/schema"
 )
 
-func (d *Driver) DelUser() (schema.IAMResult, error) {
-	users, err := d.ListUsers(context.Background())
+func (d *Driver) DelUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	users, err := d.ListUsers(ctx)
 	if err != nil {
 		return schema.IAMResult{}, fmt.Errorf("list users failed: %w", err)
 	}
 	for _, u := range users {
 		if u.UserName == d.Username {
-			err := d.deleteUser(context.Background(), u.UserId)
+			err := d.deleteUser(ctx, u.UserId)
 			if err != nil {
 				return schema.IAMResult{}, fmt.Errorf("delete user %s failed: %w", d.Username, err)
 			}

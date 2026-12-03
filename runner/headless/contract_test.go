@@ -3,10 +3,13 @@ package headless
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/404tk/cloudtoolkit/runner/payloads"
+	"github.com/404tk/cloudtoolkit/utils/logger"
 )
 
 func TestExitCodeContract(t *testing.T) {
@@ -113,5 +116,94 @@ func TestResultEnvelopeContract(t *testing.T) {
 		if _, ok := got[field]; !ok {
 			t.Errorf("result envelope missing %q", field)
 		}
+	}
+}
+
+func TestDatabaseAccountActionResolution(t *testing.T) {
+	tests := []struct {
+		name        string
+		command     string
+		args        []string
+		wantPayload string
+		wantMeta    string
+	}{
+		{
+			name:        "dbadd",
+			command:     "dbadd",
+			args:        []string{"rm-12345"},
+			wantPayload: "rds-account-check",
+			wantMeta:    "useradd rm-12345",
+		},
+		{
+			name:        "dbdel",
+			command:     "dbdel",
+			args:        []string{"rm-12345"},
+			wantPayload: "rds-account-check",
+			wantMeta:    "userdel rm-12345",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			payloadName, metadata, err := resolveRunRequest(tc.command, tc.args, commandFlags{})
+			if err != nil {
+				t.Fatalf("resolveRunRequest(%q) failed: %v", tc.command, err)
+			}
+			if payloadName != tc.wantPayload || metadata != tc.wantMeta {
+				t.Fatalf("got (%q, %q), want (%q, %q)", payloadName, metadata, tc.wantPayload, tc.wantMeta)
+			}
+			sensitivity := payloads.DescribeSensitivity(payloadName, metadata)
+			if !sensitivity.RequiresConfirmation() {
+				t.Fatalf("expected %s to require sensitive action approval", tc.command)
+			}
+		})
+	}
+}
+
+func TestResolveRunEnvConfigAndFlagOverrides(t *testing.T) {
+	cfgPath := filepath.Join(t.TempDir(), "headless.yaml")
+	content := `common:
+  timeout_minutes: 4
+  log_format: text
+rds-account-check:
+  username: dbcheck
+  password: TestPassword!1
+`
+	if err := os.WriteFile(cfgPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	flags, remaining, err := parseFlags([]string{
+		"aws", "dbadd", "db-1",
+		"--config", cfgPath,
+		"--timeout", "45s",
+		"--log-format", "json",
+	})
+	if err != nil {
+		t.Fatalf("parseFlags failed: %v", err)
+	}
+	if len(remaining) != 3 || remaining[0] != "aws" || remaining[1] != "dbadd" || remaining[2] != "db-1" {
+		t.Fatalf("unexpected remaining args: %v", remaining)
+	}
+
+	gotEnv, gotFormat, err := resolveRunEnv(flags)
+	if err != nil {
+		t.Fatalf("resolveRunEnv failed: %v", err)
+	}
+	if gotEnv.RunTimeout != 45*time.Second {
+		t.Fatalf("RunTimeout = %s, want 45s", gotEnv.RunTimeout)
+	}
+	if gotEnv.RDSAccount != "dbcheck:TestPassword!1" {
+		t.Fatalf("RDSAccount = %q, want dbcheck:TestPassword!1", gotEnv.RDSAccount)
+	}
+	if gotFormat != logger.FormatJSON {
+		t.Fatalf("logFormat = %q, want %q", gotFormat, logger.FormatJSON)
+	}
+
+	if _, _, err := resolveRunEnv(commandFlags{ConfigPath: cfgPath, Timeout: "-5s"}); err == nil {
+		t.Fatal("expected error for non-positive --timeout")
+	}
+	if _, _, err := resolveRunEnv(commandFlags{ConfigPath: cfgPath, LogFormat: "yaml"}); err == nil {
+		t.Fatal("expected error for invalid --log-format")
 	}
 }

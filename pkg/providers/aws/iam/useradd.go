@@ -11,8 +11,10 @@ import (
 
 const adminPolicyARN = "arn:aws:iam::aws:policy/AdministratorAccess"
 
-func (d *Driver) AddUser() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) AddUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	client, err := d.requireClient()
 	if err != nil {
 		return schema.IAMResult{}, err

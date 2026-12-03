@@ -43,13 +43,27 @@ type ClientConfig struct {
 
 // New creates a new provider client for gcp API
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for gcp API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 // NewWithConfig creates a new provider client for gcp API with an injected
 // HTTP transport. Real callers use New; replay/test callers feed in a mock
 // HTTP client through cfg.HTTPClient.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return NewWithConfigContext(context.Background(), options, cfg)
+}
+
+// NewWithConfigContext creates a new provider client for gcp API with an
+// injected HTTP transport and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	cred, err := auth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -71,13 +85,13 @@ func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) 
 		projects:    []string{cred.ProjectID},
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	tokenCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if _, err := ts.Token(ctx); err != nil {
+	if _, err := ts.Token(tokenCtx); err != nil {
 		return nil, err
 	}
 
-	if err := credverify.ForCloudlist(options, provider, cfg.SkipCredentialCache, func(context.Context) (credverify.Result, error) {
+	if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(context.Context) (credverify.Result, error) {
 		return credverify.Result{
 			Summary:     "Current project: " + cred.ProjectID,
 			SessionUser: cred.ProjectID,
@@ -150,7 +164,7 @@ func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([
 	driver := &_storage.Driver{Projects: p.projects, Client: p.apiClient}
 	infos := make(map[string]string)
 	if bucketName == "all" {
-		buckets, err := driver.GetBuckets(context.Background())
+		buckets, err := driver.GetBuckets(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("list buckets: %w", err)
 		}
@@ -213,9 +227,11 @@ func (p *Provider) BucketACL(ctx context.Context, action, container, level strin
 // CSPM-detectable lever for non-Workspace projects is service account
 // enable/disable. `username` is the SA email (or short name), `password` is
 // ignored (SA accounts have no password).
-func (p *Provider) UserManagement(action, username, _ string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, _ string) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	driver := &_iam.Driver{Projects: p.projects, Client: p.apiClient}
-	ctx := context.Background()
 	switch action {
 	case "add":
 		return driver.AddUser(ctx, username)

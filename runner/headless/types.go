@@ -32,16 +32,19 @@ const (
 )
 
 type commandFlags struct {
-	JSON      bool
-	Quiet     bool
-	Describe  bool
-	Stdin     bool
-	Approval  bool
-	ShellMode bool
-	CmdMode   bool
-	Profile   string
-	CredsPath string
-	Metadata  string
+	JSON       bool
+	Quiet      bool
+	Describe   bool
+	Stdin      bool
+	Approval   bool
+	ShellMode  bool
+	CmdMode    bool
+	Profile    string
+	CredsPath  string
+	ConfigPath string
+	Timeout    string
+	LogFormat  string
+	Metadata   string
 
 	providerValues map[string]string
 }

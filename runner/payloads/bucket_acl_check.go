@@ -45,7 +45,7 @@ func (p BucketACLCheck) Result(ctx context.Context, config map[string]string) (a
 		return nil, err
 	}
 
-	i, err := inventoryFromConfig(config)
+	i, err := inventoryFromConfig(ctx, config)
 	if err != nil {
 		return nil, err
 	}

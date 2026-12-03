@@ -1,6 +1,7 @@
 package iam
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,7 +41,7 @@ func TestAddUserCreatesUserAttachesPolicyAndPrintsLoginURL(t *testing.T) {
 	driver.UserName = "alice"
 	driver.Password = "Secret!1"
 
-	result, err := driver.AddUser()
+	result, err := driver.AddUser(context.Background())
 	if err != nil {
 		t.Fatalf("AddUser failed: %v", err)
 	}

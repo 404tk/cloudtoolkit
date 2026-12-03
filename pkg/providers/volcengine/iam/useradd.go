@@ -16,8 +16,10 @@ const (
 	volcengineSigninURL     = "https://console.volcengine.com/auth/login/user/%s"
 )
 
-func (d *Driver) AddUser() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) AddUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	client, err := d.requireClient()
 	if err != nil {
 		return schema.IAMResult{}, fmt.Errorf("require client failed: %w", err)

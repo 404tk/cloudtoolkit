@@ -10,8 +10,10 @@ import (
 	"github.com/404tk/cloudtoolkit/pkg/schema"
 )
 
-func (d *Driver) AddUser() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) AddUser(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	uid, domainID, err := d.createUser(ctx)
 	if err != nil {
 		return schema.IAMResult{}, fmt.Errorf("create user failed: %w", err)

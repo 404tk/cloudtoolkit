@@ -33,7 +33,12 @@ type Provider struct {
 
 // New creates a new provider client for volcengine API.
 func New(options schema.Options) (*Provider, error) {
-	return NewWithConfig(options, ClientConfig{})
+	return NewContext(context.Background(), options)
+}
+
+// NewContext creates a new provider client for volcengine API with cancellation propagation.
+func NewContext(ctx context.Context, options schema.Options) (*Provider, error) {
+	return NewWithConfigContext(ctx, options, ClientConfig{})
 }
 
 type ClientConfig struct {
@@ -46,10 +51,19 @@ type ClientConfig struct {
 // This keeps payload behavior intact while allowing replay/test clients to flow
 // through the real provider and driver stack.
 func NewWithConfig(options schema.Options, cfg ClientConfig) (*Provider, error) {
-	return newProvider(options, cfg)
+	return NewWithConfigContext(context.Background(), options, cfg)
 }
 
-func newProvider(options schema.Options, cfg ClientConfig) (*Provider, error) {
+// NewWithConfigContext creates a new provider client with injected transport
+// options and caller cancellation/deadline propagation.
+func NewWithConfigContext(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	return newProvider(ctx, options, cfg)
+}
+
+func newProvider(ctx context.Context, options schema.Options, cfg ClientConfig) (*Provider, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	credential, err := _auth.FromOptions(options)
 	if err != nil {
 		return nil, err
@@ -67,7 +81,7 @@ func newProvider(options schema.Options, cfg ClientConfig) (*Provider, error) {
 		tosClientOptions: append([]tos.Option(nil), cfg.TOSOptions...),
 	}
 
-	if err := credverify.ForCloudlist(options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
+	if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
 		name, err := (&iam.Driver{Client: apiClient, Region: region}).GetProject(ctx)
 		if err != nil {
 			return credverify.Result{}, err
@@ -149,7 +163,7 @@ func (p *Provider) Resources(ctx context.Context) (schema.Resources, error) {
 	return collector.Collect(ctx, env.From(ctx).Cloudlist)
 }
 
-func (p *Provider) UserManagement(action, username, password string) (schema.IAMResult, error) {
+func (p *Provider) UserManagement(ctx context.Context, action, username, password string) (schema.IAMResult, error) {
 	driver := &iam.Driver{
 		Client:   p.apiClient,
 		Region:   p.region,
@@ -159,9 +173,9 @@ func (p *Provider) UserManagement(action, username, password string) (schema.IAM
 
 	switch action {
 	case "add":
-		return driver.AddUser()
+		return driver.AddUser(ctx)
 	case "del":
-		return driver.DelUser()
+		return driver.DelUser(ctx)
 	default:
 		return schema.IAMResult{}, fmt.Errorf("invalid action: %s (expected: add, del)", action)
 	}
@@ -271,7 +285,7 @@ func (p *Provider) EventDump(ctx context.Context, action, args string) (schema.E
 
 func (p *Provider) BucketDump(ctx context.Context, action, bucketName string) ([]schema.BucketResult, error) {
 	driver := p.newTOSDriver(p.region)
-	infos, err := p.bucketInfos(context.Background(), driver, bucketName)
+	infos, err := p.bucketInfos(ctx, driver, bucketName)
 	if err != nil {
 		return nil, fmt.Errorf("list buckets: %w", err)
 	}

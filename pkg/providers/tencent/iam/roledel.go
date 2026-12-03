@@ -8,8 +8,10 @@ import (
 	"github.com/404tk/cloudtoolkit/pkg/schema"
 )
 
-func (d *Driver) DelRole() (schema.IAMResult, error) {
-	ctx := context.Background()
+func (d *Driver) DelRole(ctx context.Context) (schema.IAMResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	client := d.newClient()
 	err := detachPolicyFromRole(ctx, client, d.RoleName)
 	if err != nil {
