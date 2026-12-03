@@ -101,7 +101,7 @@ func TestTokenSourceErrorResponse(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected token error")
 	}
-	if got := err.Error(); got != "azure oauth2: invalid_client: bad secret" {
+	if got := err.Error(); got != "invalid_client bad secret" {
 		t.Fatalf("unexpected error: %s", got)
 	}
 }

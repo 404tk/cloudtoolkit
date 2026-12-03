@@ -59,7 +59,10 @@ func (p CloudList) result(ctx context.Context, config map[string]string) (*Cloud
 
 	resources, err := enum.Resources(ctx)
 	if err != nil && len(resources.Errors) == 0 {
-		return nil, cloudListExecution{}, err
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, cloudListExecution{}, err
+		}
+		return nil, cloudListExecution{}, NewResultError(nil, CodeExecutionFailed, formatAuthFailure(err))
 	}
 	exec := cloudListExecution{
 		provider:  i.Providers.Name(),

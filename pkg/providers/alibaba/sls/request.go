@@ -123,7 +123,24 @@ type Error struct {
 }
 
 func (err *Error) Error() string {
-	return fmt.Sprintf("Status: %d Code: %s Message: %s", err.StatusCode, err.Code, err.Message)
+	if err == nil {
+		return ""
+	}
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(err.Code); code != "" {
+		parts = append(parts, code)
+	}
+	if message := strings.TrimSpace(err.Message); message != "" {
+		parts = append(parts, message)
+	}
+	if len(parts) == 0 {
+		return fmt.Sprintf("status=%d", err.StatusCode)
+	}
+	return strings.Join(parts, " ")
+}
+
+func (err *Error) IsRemoteError() bool {
+	return err != nil
 }
 
 func IsAccessDenied(err error) bool {

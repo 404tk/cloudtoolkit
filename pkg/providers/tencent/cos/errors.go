@@ -18,33 +18,37 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
+	if e == nil {
+		return ""
+	}
 	parts := make([]string, 0, 2)
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
-	msg := "tencent cos api error"
-	if len(parts) > 0 {
-		msg += ": " + strings.Join(parts, " ")
+	if len(parts) == 0 {
+		if text := http.StatusText(e.StatusCode); text != "" {
+			return text
+		}
+		return "tencent cos api error"
 	}
-	if e.RequestID != "" {
-		msg += " request_id=" + e.RequestID
-	}
-	if e.TraceID != "" {
-		msg += " trace_id=" + e.TraceID
-	}
-	if e.StatusCode > 0 {
-		msg += fmt.Sprintf(" [status=%d]", e.StatusCode)
-	}
-	return msg
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
 }
 
 type HTTPStatusError struct {
 	StatusCode int
 	Status     string
 	Body       string
+}
+
+func (e *HTTPStatusError) IsRemoteError() bool {
+	return e != nil
 }
 
 func (e *HTTPStatusError) Error() string {

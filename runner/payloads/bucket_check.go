@@ -60,6 +60,7 @@ func (p BucketCheck) Result(ctx context.Context, config map[string]string) (any,
 		})
 	}
 	if opErr != nil {
+		opErr = formatAuthFailure(opErr)
 		if len(results) == 0 {
 			results = append(results, BucketCheckResult{
 				Provider:   i.Providers.Name(),

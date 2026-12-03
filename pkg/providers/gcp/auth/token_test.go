@@ -118,7 +118,7 @@ func TestTokenSourceErrorResponse(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected token error")
 	}
-	if got := err.Error(); got != "gcp oauth2: invalid_grant: service account disabled" {
+	if got := err.Error(); got != "invalid_grant service account disabled" {
 		t.Fatalf("unexpected error: %s", got)
 	}
 }

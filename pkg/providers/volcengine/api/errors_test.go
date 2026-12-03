@@ -37,3 +37,14 @@ func TestIsAccessDenied(t *testing.T) {
 		t.Fatalf("expected access denied match")
 	}
 }
+
+func TestIsAuthFailure(t *testing.T) {
+	for _, code := range []string{"InvalidAccessKey", "SignatureFailure", "AuthFailure.InvalidAccessKey", "AuthFailure.SignatureDoesNotMatch"} {
+		if !(&APIError{HTTPStatus: 403, Code: code}).IsAuthFailure() {
+			t.Fatalf("expected %s to match auth failure", code)
+		}
+	}
+	if (&APIError{HTTPStatus: 403, Code: "AccessDenied"}).IsAuthFailure() {
+		t.Fatal("AccessDenied should not match auth failure")
+	}
+}

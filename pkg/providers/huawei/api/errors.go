@@ -19,20 +19,30 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	parts := make([]string, 0, 3)
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
 	if len(parts) == 0 {
-		parts = append(parts, http.StatusText(e.StatusCode))
+		return http.StatusText(e.StatusCode)
 	}
-	if e.RequestID != "" {
-		parts = append(parts, "request_id="+e.RequestID)
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
+}
+
+// IsAuthFailure reports whether Huawei Cloud rejected the request credentials.
+// Verified against live Huawei Cloud APIGW (`APIGW.0301`, HTTP 401).
+func (e *APIError) IsAuthFailure() bool {
+	if e == nil {
+		return false
 	}
-	return "huawei api error: " + strings.Join(parts, " ")
+	return e.StatusCode == http.StatusUnauthorized || strings.TrimSpace(e.Code) == "APIGW.0301"
 }
 
 type legacyErrorBody struct {
@@ -87,31 +97,6 @@ func DecodeError(statusCode int, body []byte) error {
 		message = http.StatusText(statusCode)
 	}
 	return fmt.Errorf("huawei api error: status=%d body=%s", statusCode, message)
-}
-
-func ErrorCode(err error) string {
-	if err == nil {
-		return ""
-	}
-	var apiErr *APIError
-	if errors.As(err, &apiErr) {
-		return strings.TrimSpace(apiErr.Code)
-	}
-	return ""
-}
-
-func IsNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
-		return false
-	}
-	code := strings.TrimSpace(apiErr.Code)
-	return apiErr.StatusCode == http.StatusNotFound ||
-		strings.HasSuffix(code, "ItemNotExist") ||
-		strings.HasSuffix(code, ".NotFound")
 }
 
 func IsAccessDenied(err error) bool {

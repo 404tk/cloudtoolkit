@@ -34,23 +34,17 @@ func TestDecodeErrorFallback(t *testing.T) {
 	}
 }
 
-func TestIsNotFound(t *testing.T) {
-	if !IsNotFound(&APIError{StatusCode: 404}) {
-		t.Fatal("expected 404 to be treated as not found")
-	}
-	if !IsNotFound(&APIError{Code: "IAM.ItemNotExist"}) {
-		t.Fatal("expected ItemNotExist suffix to match")
-	}
-	if !IsNotFound(&APIError{Code: "IAM.User.NotFound"}) {
-		t.Fatal("expected .NotFound suffix to match")
-	}
-	if IsNotFound(&APIError{Code: "IAM.Invalid"}) {
-		t.Fatal("unexpected IsNotFound match")
-	}
-}
-
 func TestIsAccessDenied(t *testing.T) {
 	if !IsAccessDenied(&APIError{Code: "IAM.0002", Message: "forbidden", StatusCode: 403}) {
 		t.Fatal("expected access denied match")
+	}
+}
+
+func TestIsAuthFailure(t *testing.T) {
+	if !(&APIError{Code: "APIGW.0301", Message: "Incorrect IAM authentication information: Unauthorized", StatusCode: 401}).IsAuthFailure() {
+		t.Fatal("expected APIGW.0301 to match auth failure")
+	}
+	if (&APIError{Code: "IAM.0002", Message: "forbidden", StatusCode: 403}).IsAuthFailure() {
+		t.Fatal("403 IAM permission error should not match auth failure")
 	}
 }

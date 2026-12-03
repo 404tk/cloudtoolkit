@@ -2,6 +2,7 @@ package iam
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -67,9 +68,9 @@ func TestDriverValidateCredentialReturnsPin(t *testing.T) {
 	defer server.Close()
 
 	driver := &Driver{Client: newTestClient(server.URL), AccessKey: "AKID"}
-	pin, ok := driver.Validator()
-	if !ok {
-		t.Fatal("expected credential to validate")
+	pin, err := driver.ValidateCredential(context.Background())
+	if err != nil {
+		t.Fatalf("expected credential to validate, got %v", err)
 	}
 	if pin != "jd_master_demo" {
 		t.Fatalf("unexpected pin: %q", pin)
@@ -90,9 +91,9 @@ func TestDriverValidateCredentialTreats403AsValid(t *testing.T) {
 	defer server.Close()
 
 	driver := &Driver{Client: newTestClient(server.URL), AccessKey: "AKID"}
-	pin, ok := driver.Validator()
-	if !ok {
-		t.Fatal("expected validator to accept inconclusive 403 gateway response")
+	pin, err := driver.ValidateCredential(context.Background())
+	if err != nil {
+		t.Fatalf("expected validator to accept inconclusive 403 gateway response, got %v", err)
 	}
 	if pin != "" {
 		t.Fatalf("expected empty pin on inconclusive probe, got %q", pin)
@@ -113,12 +114,33 @@ func TestDriverValidateCredentialRejects401(t *testing.T) {
 	defer server.Close()
 
 	driver := &Driver{Client: newTestClient(server.URL), AccessKey: "AKID"}
-	pin, ok := driver.Validator()
-	if ok {
+	pin, err := driver.ValidateCredential(context.Background())
+	if err == nil {
 		t.Fatal("expected validator to reject 401 auth failure")
 	}
 	if pin != "" {
 		t.Fatalf("expected empty pin on auth failure, got %q", pin)
+	}
+}
+
+func TestDriverValidateCredentialRejectsGateway403SecretKeyNull(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"requestId":"req-403-ak","error":{"status":"HTTP_FORBIDDEN","code":403,"message":"secret key is null [gw]"}}`))
+	}))
+	defer server.Close()
+
+	driver := &Driver{Client: newTestClient(server.URL), AccessKey: "JDC_FAKE"}
+	pin, err := driver.ValidateCredential(context.Background())
+	if err == nil {
+		t.Fatal("expected gateway 403 secret key is null to fail credential validation")
+	}
+	var apiErr *api.APIError
+	if !errors.As(err, &apiErr) || !apiErr.IsAuthFailure() {
+		t.Fatalf("expected auth failure, got %v", err)
+	}
+	if pin != "" {
+		t.Fatalf("expected empty pin, got %q", pin)
 	}
 }
 

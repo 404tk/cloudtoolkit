@@ -43,22 +43,43 @@ type APIError struct {
 	Action     string
 	Code       int
 	Message    string
+	RequestID  string
 	RawBody    string
 	StatusCode int
 }
 
 func (e *APIError) Error() string {
-	message := strings.TrimSpace(e.Message)
-	switch {
-	case e.Code > 0 && message != "":
-		return fmt.Sprintf("ucloud code=%d %s", e.Code, message)
-	case message != "":
-		return fmt.Sprintf("ucloud %s", message)
-	case e.StatusCode > 0:
-		return fmt.Sprintf("ucloud status %d", e.StatusCode)
-	default:
+	if e == nil {
+		return ""
+	}
+	parts := make([]string, 0, 2)
+	if e.Code > 0 {
+		parts = append(parts, strconv.Itoa(e.Code))
+	}
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
+	}
+	if len(parts) == 0 {
+		if e.StatusCode > 0 {
+			return fmt.Sprintf("status=%d", e.StatusCode)
+		}
 		return "ucloud api error"
 	}
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
+}
+
+// IsAuthFailure reports whether UCloud rejected the request credentials.
+// Verified against live api.ucloud.cn: invalid/disabled AK or mismatched SK
+// returns RetCode 171 ("Signature VerifyAC Error"); replay also surfaces 170.
+func (e *APIError) IsAuthFailure() bool {
+	if e == nil {
+		return false
+	}
+	return e.Code == 170 || e.Code == 171
 }
 
 func NewClient(credential ucloudauth.Credential, opts ...Option) *Client {
@@ -139,7 +160,7 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 	if token := strings.TrimSpace(c.credential.SecurityToken); token != "" {
 		form["SecurityToken"] = token
 	}
-	form["Signature"] = signature(form, c.credential.SecretKey)
+	form["Signature"] = signature(form, strings.TrimSpace(c.credential.SecretKey))
 
 	values := url.Values{}
 	for key, value := range form {
@@ -155,7 +176,8 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 	if err != nil {
 		return err
 	}
-	return c.decodeResponse(req.Action, httpResp.StatusCode, body, out)
+	requestID := strings.TrimSpace(httpResp.Header.Get("X-UCloud-Request-Id"))
+	return c.decodeResponse(action, httpResp.StatusCode, requestID, body, out)
 }
 
 func (c *Client) newHTTPRequest(ctx context.Context, body string) (*http.Request, error) {
@@ -180,10 +202,10 @@ func (c *Client) newHTTPRequest(ctx context.Context, body string) (*http.Request
 	return httpReq, nil
 }
 
-func (c *Client) decodeResponse(action string, statusCode int, body []byte, out any) error {
+func (c *Client) decodeResponse(action string, statusCode int, requestID string, body []byte, out any) error {
 	if len(body) == 0 {
 		if statusCode >= http.StatusBadRequest {
-			return &APIError{Action: action, StatusCode: statusCode, Message: http.StatusText(statusCode)}
+			return &APIError{Action: action, RequestID: requestID, StatusCode: statusCode, Message: http.StatusText(statusCode)}
 		}
 		if out == nil {
 			return nil
@@ -202,6 +224,7 @@ func (c *Client) decodeResponse(action string, statusCode int, body []byte, out 
 			Action:     action,
 			Code:       int(base.RetCode),
 			Message:    message,
+			RequestID:  requestID,
 			RawBody:    string(body),
 			StatusCode: statusCode,
 		}
@@ -211,6 +234,7 @@ func (c *Client) decodeResponse(action string, statusCode int, body []byte, out 
 		return &APIError{
 			Action:     action,
 			Message:    rawBody,
+			RequestID:  requestID,
 			RawBody:    string(body),
 			StatusCode: statusCode,
 		}

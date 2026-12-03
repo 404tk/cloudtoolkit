@@ -32,20 +32,37 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	parts := make([]string, 0, 4)
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
 	if len(parts) == 0 && e.HTTPStatus > 0 {
-		parts = append(parts, fmt.Sprintf("status=%d", e.HTTPStatus))
+		return fmt.Sprintf("status=%d", e.HTTPStatus)
 	}
-	if e.RequestID != "" {
-		parts = append(parts, "request_id="+e.RequestID)
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
+}
+
+// IsAuthFailure reports whether Volcengine rejected the request credentials.
+// Verified against live Volcengine gateway (`InvalidAccessKey`) and signature
+// verification (`SignatureFailure`, `AuthFailure.InvalidAccessKey`,
+// `AuthFailure.SignatureDoesNotMatch`).
+func (e *APIError) IsAuthFailure() bool {
+	if e == nil {
+		return false
 	}
-	return "volcengine api error: " + strings.Join(parts, " ")
+	switch strings.TrimSpace(e.Code) {
+	case "InvalidAccessKey", "SignatureFailure", "AuthFailure.InvalidAccessKey", "AuthFailure.SignatureDoesNotMatch":
+		return true
+	default:
+		return false
+	}
 }
 
 func DecodeError(statusCode int, body []byte) error {

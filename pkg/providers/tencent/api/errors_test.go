@@ -40,3 +40,15 @@ func TestIsAccessDenied(t *testing.T) {
 		t.Fatal("expected access denied match")
 	}
 }
+
+func TestIsAuthFailure(t *testing.T) {
+	if !(&APIError{Code: "AuthFailure.SecretIdNotFound", Message: "The SecretId is not found."}).IsAuthFailure() {
+		t.Fatal("expected AuthFailure.SecretIdNotFound to match")
+	}
+	if !(&APIError{Code: "AuthFailure.SignatureFailure"}).IsAuthFailure() {
+		t.Fatal("expected AuthFailure.SignatureFailure to match")
+	}
+	if (&APIError{Code: "UnauthorizedOperation"}).IsAuthFailure() {
+		t.Fatal("UnauthorizedOperation should not be classified as auth failure")
+	}
+}

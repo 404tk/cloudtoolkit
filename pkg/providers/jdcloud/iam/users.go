@@ -99,30 +99,30 @@ func (d *Driver) ListUsers(ctx context.Context) ([]schema.User, error) {
 	return append(list, got...), nil
 }
 
-func (d *Driver) Validator() (string, bool) {
-	return d.ValidatorContext(context.Background())
-}
-
-func (d *Driver) ValidatorContext(ctx context.Context) (string, bool) {
+// ValidateCredential probes DescribeUserPin and returns an error only on
+// definitive authentication failures or caller cancellation; inconclusive
+// permission errors (such as 403 "this api is not allowed [gw]") succeed with
+// an empty pin so callers can proceed to enumerate allowed services.
+func (d *Driver) ValidateCredential(ctx context.Context) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if d.Client == nil {
-		return "", false
+		return "", errors.New("jdcloud iam: nil api client")
 	}
 
 	pin, err := describeUserPin(ctx, d.Client, d.AccessKey)
 	if err == nil {
-		return pin, true
+		return pin, nil
 	}
 
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return "", err
+	}
 	var apiErr *api.APIError
 	if errors.As(err, &apiErr) && apiErr.IsAuthFailure() {
-		return "", false
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return "", false
+		return "", err
 	}
 	logger.Warning("JDCloud IAM probe inconclusive:", err.Error())
-	return "", true
+	return "", nil
 }

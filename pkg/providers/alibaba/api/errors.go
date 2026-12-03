@@ -18,33 +18,52 @@ type APIError struct {
 }
 
 func (e *APIError) Error() string {
-	parts := make([]string, 0, 3)
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	if e == nil {
+		return ""
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
+	}
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
 	if len(parts) == 0 {
-		parts = append(parts, "alibaba api error")
+		if text := http.StatusText(e.StatusCode); text != "" {
+			return text
+		}
+		return "alibaba api error"
 	}
-	msg := strings.Join(parts, ": ")
-	if e.RequestID != "" {
-		msg += " (request id: " + e.RequestID + ")"
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
+}
+
+// IsAuthFailure reports whether Alibaba Cloud rejected the request credentials.
+// Verified against live Alibaba STS (`InvalidAccessKeyId.NotFound`) and
+// signature verification (`SignatureDoesNotMatch`).
+func (e *APIError) IsAuthFailure() bool {
+	if e == nil {
+		return false
 	}
-	if e.Recommend != "" {
-		msg += " [recommend: " + e.Recommend + "]"
+	switch strings.TrimSpace(e.Code) {
+	case "InvalidAccessKeyId.NotFound", "SignatureDoesNotMatch":
+		return true
+	default:
+		return false
 	}
-	if e.StatusCode > 0 {
-		msg += fmt.Sprintf(" [status=%d]", e.StatusCode)
-	}
-	return msg
 }
 
 type HTTPStatusError struct {
 	StatusCode int
 	Status     string
 	Body       string
+}
+
+func (e *HTTPStatusError) IsRemoteError() bool {
+	return e != nil
 }
 
 func (e *HTTPStatusError) Error() string {

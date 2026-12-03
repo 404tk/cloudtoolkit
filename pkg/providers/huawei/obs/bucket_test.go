@@ -161,7 +161,7 @@ func TestDriverGetBucketsReturnsOBSServiceError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected service error")
 	}
-	if !strings.Contains(err.Error(), "AccessDenied") || !strings.Contains(err.Error(), "request_id=req-1") {
+	if !strings.Contains(err.Error(), "AccessDenied") || strings.Contains(err.Error(), "request_id=") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
@@ -261,7 +261,7 @@ func TestDecodeErrorFallsBackToBody(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected fallback error")
 	}
-	if !strings.Contains(err.Error(), "status=502") || !strings.Contains(err.Error(), "request_id=req-2") {
+	if !strings.Contains(err.Error(), "status=502") || strings.Contains(err.Error(), "request_id=") {
 		t.Fatalf("unexpected fallback error: %v", err)
 	}
 }

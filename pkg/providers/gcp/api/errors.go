@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -21,20 +20,22 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	status := strings.TrimSpace(e.Status)
-	reason := strings.TrimSpace(e.Reason)
+	code := strings.TrimSpace(e.Status)
+	if code == "" && e.Code != 0 {
+		code = fmt.Sprintf("%d", e.Code)
+	}
 	message := strings.TrimSpace(e.Message)
-	parts := []string{fmt.Sprintf("status=%d", e.StatusCode)}
-	if status != "" {
-		parts = append(parts, "code="+status)
+	parts := make([]string, 0, 2)
+	if code != "" {
+		parts = append(parts, code)
 	}
-	if reason != "" {
-		parts = append(parts, "reason="+reason)
+	if message != "" {
+		parts = append(parts, message)
 	}
-	if message == "" {
-		return "gcp api error: " + strings.Join(parts, " ")
+	if len(parts) == 0 {
+		return fmt.Sprintf("status=%d", e.StatusCode)
 	}
-	return "gcp api error: " + strings.Join(parts, " ") + ": " + message
+	return strings.Join(parts, " ")
 }
 
 func DecodeError(statusCode int, body []byte) error {
@@ -81,29 +82,16 @@ func DecodeError(statusCode int, body []byte) error {
 	return fmt.Errorf("gcp api error: status=%d body=%s", statusCode, message)
 }
 
-func IsNotFound(err error) bool {
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
-		return false
-	}
-	return apiErr.StatusCode == http.StatusNotFound || strings.EqualFold(apiErr.Status, "NOT_FOUND")
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
 }
 
-func IsAuthFailure(err error) bool {
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
+func (e *APIError) IsAuthFailure() bool {
+	if e == nil {
 		return false
 	}
-	if apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden {
+	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
 		return true
 	}
-	return strings.EqualFold(apiErr.Status, "PERMISSION_DENIED") || strings.EqualFold(apiErr.Status, "UNAUTHENTICATED")
-}
-
-func IsRateLimited(err error) bool {
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
-		return false
-	}
-	return apiErr.StatusCode == http.StatusTooManyRequests || strings.EqualFold(apiErr.Status, "RESOURCE_EXHAUSTED")
+	return strings.EqualFold(e.Status, "PERMISSION_DENIED") || strings.EqualFold(e.Status, "UNAUTHENTICATED")
 }

@@ -86,12 +86,9 @@ func NewWithConfigContext(ctx context.Context, options schema.Options, cfg Clien
 	}
 	if err := credverify.ForCloudlist(ctx, options, provider, cfg.SkipCredentialCache, func(ctx context.Context) (credverify.Result, error) {
 		d := &iam.Driver{Client: apiClient, AccessKey: credential.AccessKey}
-		pin, ok := d.ValidatorContext(ctx)
-		if !ok {
-			if err := ctx.Err(); err != nil {
-				return credverify.Result{}, err
-			}
-			return credverify.Result{}, fmt.Errorf("invalid accesskey")
+		pin, err := d.ValidateCredential(ctx)
+		if err != nil {
+			return credverify.Result{}, err
 		}
 		sessionUser := pin
 		if sessionUser == "" {

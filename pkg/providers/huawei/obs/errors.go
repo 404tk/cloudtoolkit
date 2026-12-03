@@ -18,20 +18,21 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	parts := make([]string, 0, 3)
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
 	if len(parts) == 0 {
-		parts = append(parts, http.StatusText(e.StatusCode))
+		return http.StatusText(e.StatusCode)
 	}
-	if e.RequestID != "" {
-		parts = append(parts, "request_id="+e.RequestID)
-	}
-	return "huawei obs api error: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
 }
 
 func decodeError(statusCode int, headers http.Header, body []byte) error {
@@ -50,15 +51,11 @@ func decodeError(statusCode int, headers http.Header, body []byte) error {
 		}
 	}
 
-	requestID := requestIDFromHeaders(headers)
 	message := strings.TrimSpace(string(body))
 	if message == "" {
 		message = http.StatusText(statusCode)
 	}
-	if requestID != "" {
-		return fmt.Errorf("huawei obs api error: status=%d body=%s request_id=%s", statusCode, message, requestID)
-	}
-	return fmt.Errorf("huawei obs api error: status=%d body=%s", statusCode, message)
+	return fmt.Errorf("status=%d %s", statusCode, message)
 }
 
 func requestIDFromHeaders(headers http.Header) string {

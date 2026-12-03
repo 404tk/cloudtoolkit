@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -29,8 +28,8 @@ func TestDecodeErrorLeaves404UsableForValidator(t *testing.T) {
 	if apiErr.IsAuthFailure() {
 		t.Fatal("404 should not be treated as auth failure")
 	}
-	if !strings.Contains(apiErr.Error(), "code=404") || !strings.Contains(apiErr.Error(), "request_id=req-404") {
-		t.Fatalf("unexpected error string: %s", apiErr.Error())
+	if got := apiErr.Error(); got != "404 not found" {
+		t.Fatalf("unexpected error string: %s", got)
 	}
 	if apiErr.Status != "404" {
 		t.Fatalf("unexpected status: %q", apiErr.Status)
@@ -45,6 +44,43 @@ func TestDecodeErrorTreats401AsAuthFailure(t *testing.T) {
 	}
 	if !apiErr.IsAuthFailure() {
 		t.Fatal("401 should be treated as auth failure")
+	}
+}
+
+func TestDecodeErrorTreatsGatewayAuth403AsAuthFailure(t *testing.T) {
+	cases := []struct {
+		name    string
+		body    string
+		wantErr bool
+	}{
+		{
+			name:    "invalid access key",
+			body:    `{"requestId":"req-gw-1","error":{"status":"HTTP_FORBIDDEN","code":403,"message":"secret key is null [gw]"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "signature mismatch",
+			body:    `{"requestId":"req-gw-2","error":{"status":"HTTP_FORBIDDEN","code":403,"message":"sign result is not same [gw]"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "permission denied on single api",
+			body:    `{"requestId":"req-gw-3","error":{"status":"HTTP_FORBIDDEN","code":403,"message":"this api is not allowed [gw]"}}`,
+			wantErr: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := DecodeError(http.StatusForbidden, []byte(tc.body))
+			apiErr, ok := err.(*APIError)
+			if !ok {
+				t.Fatalf("expected *APIError, got %T", err)
+			}
+			if got := apiErr.IsAuthFailure(); got != tc.wantErr {
+				t.Fatalf("IsAuthFailure(%v) = %v, want %v", err, got, tc.wantErr)
+			}
+		})
 	}
 }
 

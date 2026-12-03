@@ -19,23 +19,21 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	parts := make([]string, 0, 4)
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
-	}
-	if e.RequestID != "" {
-		parts = append(parts, "request_id="+e.RequestID)
-	}
-	if e.HostID != "" {
-		parts = append(parts, "host_id="+e.HostID)
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
 	if len(parts) == 0 {
-		parts = append(parts, http.StatusText(e.StatusCode))
+		return http.StatusText(e.StatusCode)
 	}
-	return "alibaba oss api error: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
 }
 
 func decodeError(resp *http.Response, body []byte) error {
@@ -58,15 +56,11 @@ func decodeError(resp *http.Response, body []byte) error {
 		}
 	}
 
-	requestID := headerValueIgnoreCase(resp.Header, "x-oss-request-id")
 	message := strings.TrimSpace(string(body))
 	if message == "" {
 		message = http.StatusText(resp.StatusCode)
 	}
-	if requestID != "" {
-		return fmt.Errorf("alibaba oss api error: status=%d body=%s request_id=%s", resp.StatusCode, message, requestID)
-	}
-	return fmt.Errorf("alibaba oss api error: status=%d body=%s", resp.StatusCode, message)
+	return fmt.Errorf("status=%d %s", resp.StatusCode, message)
 }
 
 func headerValueIgnoreCase(headers http.Header, name string) string {

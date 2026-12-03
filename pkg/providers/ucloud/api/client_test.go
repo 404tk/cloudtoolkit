@@ -146,3 +146,34 @@ func TestClientDoRetriesIdempotentActions(t *testing.T) {
 		t.Fatalf("unexpected attempts: %d", attempts)
 	}
 }
+
+func TestAPIErrorIncludesActionRequestIDAndAuthClassification(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-UCloud-Request-Id", "req-ucloud-171")
+		_, _ = w.Write([]byte(`{"RetCode":171,"Message":"Signature VerifyAC Error"}`))
+	}))
+	defer server.Close()
+
+	client := NewClient(
+		ucloudauth.New("ak", " sk ", ""),
+		WithBaseURL(server.URL),
+	)
+
+	err := client.Do(context.Background(), Request{Action: "GetUserInfo"}, nil)
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || !apiErr.IsAuthFailure() {
+		t.Fatalf("expected IsAuthFailure=true, got false for %v", err)
+	}
+	if got := err.Error(); got != "171 Signature VerifyAC Error" {
+		t.Fatalf("unexpected error: %q", got)
+	}
+	if apiErr.RequestID != "req-ucloud-171" || apiErr.Action != "GetUserInfo" {
+		t.Fatalf("unexpected api error metadata: %+v", apiErr)
+	}
+	if (&APIError{Code: 230, Message: "Params not valid"}).IsAuthFailure() {
+		t.Fatal("code=230 should not be treated as auth failure")
+	}
+}

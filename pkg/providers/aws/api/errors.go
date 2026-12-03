@@ -21,20 +21,36 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	parts := []string{}
-	if e.Code != "" {
-		parts = append(parts, e.Code)
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
 	if len(parts) == 0 {
-		parts = append(parts, http.StatusText(e.StatusCode))
+		return http.StatusText(e.StatusCode)
 	}
-	if e.RequestID != "" {
-		parts = append(parts, "request_id="+e.RequestID)
+	return strings.Join(parts, " ")
+}
+
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
+}
+
+// IsAuthFailure reports whether AWS rejected the request credentials.
+// Verified against live AWS STS (`InvalidClientTokenId`) and signature
+// verification (`SignatureDoesNotMatch`).
+func (e *APIError) IsAuthFailure() bool {
+	if e == nil {
+		return false
 	}
-	return "aws api error: " + strings.Join(parts, " ")
+	switch strings.TrimSpace(e.Code) {
+	case "InvalidClientTokenId", "SignatureDoesNotMatch":
+		return true
+	default:
+		return false
+	}
 }
 
 type errorResponse struct {

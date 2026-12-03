@@ -53,6 +53,7 @@ func (p InstanceCmdCheck) Result(ctx context.Context, config map[string]string) 
 		Output:     commandResult.Output,
 	}
 	if err != nil {
+		err = formatAuthFailure(err)
 		result.Status = "error"
 		result.Error = err.Error()
 		return result, NewResultError(result, CodeExecutionFailed, err)

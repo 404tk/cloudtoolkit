@@ -30,33 +30,44 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	status := strings.TrimSpace(e.Status)
-	parts := make([]string, 0, 4)
+	parts := make([]string, 0, 2)
 	if e.Code != 0 {
-		parts = append(parts, fmt.Sprintf("code=%d", e.Code))
+		parts = append(parts, strconv.Itoa(e.Code))
 	}
-	if e.Message != "" {
-		parts = append(parts, e.Message)
+	if message := strings.TrimSpace(e.Message); message != "" {
+		parts = append(parts, message)
 	}
 	if len(parts) == 0 {
 		if e.HTTPStatus > 0 {
 			parts = append(parts, fmt.Sprintf("status=%d", e.HTTPStatus))
 		}
-		if status != "" {
-			parts = append(parts, "error_status="+status)
+		if status := strings.TrimSpace(e.Status); status != "" {
+			parts = append(parts, status)
 		}
 	}
-	if e.RequestID != "" {
-		parts = append(parts, "request_id="+e.RequestID)
-	}
-	return "jdcloud api error: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
 }
 
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
+}
+
+// IsAuthFailure reports whether JDCloud rejected the request credentials.
+// Verified against live JDCloud gateway: invalid/unknown AccessKey returns
+// code=403 with message "secret key is null [gw]"; signature mismatch returns
+// "sign result is not same" alongside standard HTTP 401 responses.
 func (e *APIError) IsAuthFailure() bool {
 	if e == nil {
 		return false
 	}
-	return e.HTTPStatus == http.StatusUnauthorized || e.Code == http.StatusUnauthorized
+	if e.HTTPStatus == http.StatusUnauthorized || e.Code == http.StatusUnauthorized {
+		return true
+	}
+	if e.HTTPStatus == http.StatusForbidden || e.Code == http.StatusForbidden {
+		msg := strings.ToLower(strings.TrimSpace(e.Message))
+		return strings.Contains(msg, "secret key is null") || strings.Contains(msg, "sign result is not same")
+	}
+	return false
 }
 
 func DecodeError(statusCode int, body []byte) error {
@@ -96,17 +107,6 @@ func DecodeError(statusCode int, body []byte) error {
 		HTTPStatus: statusCode,
 		Message:    message,
 	}
-}
-
-func ErrorCode(err error) int {
-	if err == nil {
-		return 0
-	}
-	var apiErr *APIError
-	if errors.As(err, &apiErr) {
-		return apiErr.Code
-	}
-	return 0
 }
 
 func IsInvalidRegion(err error) bool {

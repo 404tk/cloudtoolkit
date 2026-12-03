@@ -19,23 +19,17 @@ func (e *APIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	code := strings.TrimSpace(e.Code)
-	message := strings.TrimSpace(e.Message)
-	requestID := strings.TrimSpace(e.RequestID)
-	parts := make([]string, 0, 3)
-	if code != "" {
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
 		parts = append(parts, code)
 	}
-	if message != "" {
+	if message := strings.TrimSpace(e.Message); message != "" {
 		parts = append(parts, message)
 	}
 	if len(parts) == 0 {
-		parts = append(parts, http.StatusText(e.StatusCode))
+		return http.StatusText(e.StatusCode)
 	}
-	if requestID != "" {
-		parts = append(parts, "request_id="+requestID)
-	}
-	return "azure api error: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
 }
 
 func DecodeError(statusCode int, body []byte) error {
@@ -68,35 +62,21 @@ func DecodeError(statusCode int, body []byte) error {
 	return fmt.Errorf("azure api error: status=%d body=%s", statusCode, message)
 }
 
-func IsNotFound(err error) bool {
-	var apiErr *APIError
-	if !errors.As(err, &apiErr) {
-		return false
-	}
-	if apiErr.StatusCode == http.StatusNotFound {
-		return true
-	}
-	code := strings.ToLower(strings.TrimSpace(apiErr.Code))
-	return code == "notfound" || code == "resourcenotfound"
+func (e *APIError) IsRemoteError() bool {
+	return e != nil
 }
 
-func IsAuthFailure(err error) bool {
-	if err == nil {
+func (e *APIError) IsAuthFailure() bool {
+	if e == nil {
 		return false
 	}
-	var apiErr *APIError
-	if errors.As(err, &apiErr) {
-		if apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden {
-			return true
-		}
-		if strings.Contains(strings.ToUpper(apiErr.Code), "AADSTS") {
-			return true
-		}
-		if strings.Contains(strings.ToUpper(apiErr.Message), "AADSTS") {
-			return true
-		}
+	if e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
+		return true
 	}
-	return strings.Contains(strings.ToUpper(err.Error()), "AADSTS")
+	if strings.Contains(strings.ToUpper(e.Code), "AADSTS") {
+		return true
+	}
+	return strings.Contains(strings.ToUpper(e.Message), "AADSTS")
 }
 
 func withRequestID(err error, requestID string) error {

@@ -19,6 +19,46 @@ type Token struct {
 	ExpiresAt   time.Time
 }
 
+// OAuthError preserves the raw Google OAuth2 token endpoint error payload
+// while tagging it as a remote authentication failure.
+type OAuthError struct {
+	StatusCode  int
+	Code        string
+	Description string
+	Body        string
+}
+
+func (e *OAuthError) Error() string {
+	if e == nil {
+		return ""
+	}
+	parts := make([]string, 0, 2)
+	if code := strings.TrimSpace(e.Code); code != "" {
+		parts = append(parts, code)
+	}
+	if msg := strings.TrimSpace(e.Description); msg != "" {
+		parts = append(parts, msg)
+	}
+	if len(parts) > 0 {
+		return strings.Join(parts, " ")
+	}
+	return fmt.Sprintf("status=%d %s", e.StatusCode, strings.TrimSpace(e.Body))
+}
+
+func (e *OAuthError) IsRemoteError() bool {
+	return e != nil
+}
+
+func (e *OAuthError) IsAuthFailure() bool {
+	if e == nil {
+		return false
+	}
+	if e.StatusCode == http.StatusBadRequest || e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
+		return true
+	}
+	return strings.EqualFold(e.Code, "invalid_grant")
+}
+
 type TokenSource struct {
 	cred  Credential
 	http  *http.Client
@@ -130,9 +170,16 @@ func (s *TokenSource) fetch(ctx context.Context, now time.Time) (Token, error) {
 		}
 		if err := json.Unmarshal(body, &tokenErr); err == nil &&
 			(strings.TrimSpace(tokenErr.Error) != "" || strings.TrimSpace(tokenErr.ErrorDescription) != "") {
-			return Token{}, fmt.Errorf("gcp oauth2: %s: %s", strings.TrimSpace(tokenErr.Error), strings.TrimSpace(tokenErr.ErrorDescription))
+			return Token{}, &OAuthError{
+				StatusCode:  resp.StatusCode,
+				Code:        strings.TrimSpace(tokenErr.Error),
+				Description: strings.TrimSpace(tokenErr.ErrorDescription),
+			}
 		}
-		return Token{}, fmt.Errorf("gcp oauth2: status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return Token{}, &OAuthError{
+			StatusCode: resp.StatusCode,
+			Body:       strings.TrimSpace(string(body)),
+		}
 	}
 
 	var tokenResp struct {

@@ -14,14 +14,7 @@ func TestDecodeError(t *testing.T) {
 	if apiErr.Code != "AuthorizationFailed" || apiErr.Message != "denied" {
 		t.Fatalf("unexpected api error: %+v", apiErr)
 	}
-	if !IsAuthFailure(err) {
+	if !apiErr.IsAuthFailure() {
 		t.Fatal("expected auth failure")
-	}
-}
-
-func TestIsNotFound(t *testing.T) {
-	err := &APIError{StatusCode: http.StatusNotFound, Code: "ResourceNotFound"}
-	if !IsNotFound(err) {
-		t.Fatal("expected not found")
 	}
 }

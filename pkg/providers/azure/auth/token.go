@@ -20,6 +20,51 @@ type Token struct {
 	ExpiresAt   time.Time
 }
 
+// OAuthError preserves the raw Azure AD OAuth2 token endpoint error payload
+// while tagging it as a remote authentication failure.
+type OAuthError struct {
+	StatusCode  int
+	Code        string
+	Description string
+	Body        string
+}
+
+func (e *OAuthError) Error() string {
+	if e == nil {
+		return ""
+	}
+	code := strings.TrimSpace(e.Code)
+	msg := strings.TrimSpace(e.Description)
+	if idx := strings.Index(msg, "Trace ID:"); idx >= 0 {
+		msg = strings.TrimSpace(msg[:idx])
+	}
+	parts := make([]string, 0, 2)
+	if code != "" {
+		parts = append(parts, code)
+	}
+	if msg != "" {
+		parts = append(parts, msg)
+	}
+	if len(parts) > 0 {
+		return strings.Join(parts, " ")
+	}
+	return fmt.Sprintf("status=%d %s", e.StatusCode, strings.TrimSpace(e.Body))
+}
+
+func (e *OAuthError) IsRemoteError() bool {
+	return e != nil
+}
+
+func (e *OAuthError) IsAuthFailure() bool {
+	if e == nil {
+		return false
+	}
+	if e.StatusCode == http.StatusBadRequest || e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden {
+		return true
+	}
+	return strings.Contains(strings.ToUpper(e.Description), "AADSTS")
+}
+
 // TokenSource fetches and caches OAuth2 client credentials tokens.
 type TokenSource struct {
 	cred    Credential
@@ -131,9 +176,16 @@ func (s *TokenSource) fetch(ctx context.Context, now time.Time) (Token, error) {
 		}
 		if err := json.Unmarshal(body, &tokenErr); err == nil &&
 			(strings.TrimSpace(tokenErr.Error) != "" || strings.TrimSpace(tokenErr.ErrorDescription) != "") {
-			return Token{}, fmt.Errorf("azure oauth2: %s: %s", strings.TrimSpace(tokenErr.Error), strings.TrimSpace(tokenErr.ErrorDescription))
+			return Token{}, &OAuthError{
+				StatusCode:  resp.StatusCode,
+				Code:        strings.TrimSpace(tokenErr.Error),
+				Description: strings.TrimSpace(tokenErr.ErrorDescription),
+			}
 		}
-		return Token{}, fmt.Errorf("azure oauth2: status=%d body=%s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return Token{}, &OAuthError{
+			StatusCode: resp.StatusCode,
+			Body:       strings.TrimSpace(string(body)),
+		}
 	}
 
 	var tokenResp struct {

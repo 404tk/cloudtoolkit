@@ -70,6 +70,7 @@ func (p RoleBindingCheck) Result(ctx context.Context, config map[string]string) 
 	}
 
 	if err != nil {
+		err = formatAuthFailure(err)
 		result.Status = "error"
 		result.Error = err.Error()
 		return result, NewResultError(result, CodeExecutionFailed, err)
